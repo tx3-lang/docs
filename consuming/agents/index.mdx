@@ -133,7 +133,7 @@ If the protocol the user wants is not in the tool list, say so. On the hosted se
 
 Pick the transaction tool that matches what the user asked for. If two tools could fit, ask the user which one they mean.
 
-A registration is bound to one network, and its slug ends with that network: `_mainnet`, `_preprod` or `_preview`. The result's `network` field repeats it.
+A registration is bound to one network. The tool's description names it, and the result's `network` field repeats it. By convention the slug ends with that network: `_mainnet`, `_preprod` or `_preview`. If the slug and the description disagree, go by the description.
 
 - Use only a tool whose network is the one the user means. If the user has not said, ask.
 - Never mix networks: every address in one call must belong to the tool's network.
@@ -185,7 +185,7 @@ Tell the user, in plain words:
 3. The fee, in ADA and lovelace.
 4. That nothing has been signed or submitted.
 
-If a call fails, the result is an error with a `code`. The most common are `insufficient_funds` and `input_not_resolved` (the sender's address does not hold enough, or its funds are not visible yet), `script_failure` (the protocol's validator rejected the transaction), `resolver_unavailable` and `resolver_timeout` (try again later), and `quota_exhausted` (the hosted daily limit). Explain the error to the user; do not retry with different values the user did not give.
+If a call fails, the result is an error with a `code`. The most common are `insufficient_funds` and `input_not_resolved` (the sender's address does not hold enough, or its funds are not visible yet), `script_failure` (the protocol's validator rejected the transaction), `resolver_unavailable` and `resolver_timeout` (try again later), and `quota_exhausted` (the hosted daily limit). A `resolver_unavailable` error with `details.status` 401 or 403 is not temporary: on a local server, the TRP API key is missing or wrong. Ask the user to set it in the client's environment settings and restart the server. Explain the error to the user; do not retry with different values the user did not give.
 
 ## Wallet review
 
