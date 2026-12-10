@@ -17,10 +17,10 @@ Every address on this page is a placeholder, written in angle brackets such as `
 | Field | Value |
 | --- | --- |
 | Protocol | `open-tx3/transfer` |
-| Registry version | `open-tx3/transfer:0.1.0` at `oci.tx3.land` |
+| Registry version | `open-tx3/transfer:0.1.1` at `oci.tx3.land` |
 | Registry entry | [tx3.land/protocol/open-tx3/transfer](https://tx3.land/protocol/open-tx3/transfer) |
-| Manifest digest | `sha256:b7b32dfa0fb9eda772700f8ba01a4d76084b2ea2e5883cf721db2505c6b35e77` |
-| TII digest | `sha256:fcc527ea7165969f472870772b64cdbe9b4ad59ad27231790bc484de79983014` |
+| Manifest digest | `sha256:8d0f5230c24c8d2c88b7dc7d37ccd643dc60e6c589d7a2d495ed84b3b04cf46a` |
+| TII digest | `sha256:fc399e6e1f42a0f742c690be9adeaf942f5ad954636775f131ee3ff6bdeef793` |
 | Network | preprod |
 | Registration slug | `transfer_preprod` |
 | Tools | `fluent_get_skill`, `fluent_inspect_address`, `transfer_preprod_transfer` |
@@ -29,7 +29,7 @@ The result of every successful `transfer_preprod_transfer` call names the TII di
 
 ## Before you start
 
-Connect your agent to Fluent as [the guide](/tx3/consuming/agents#connect) shows. On the hosted service, turn on "transfer 0.1.0 on preprod" at [fluent.tx3.land](https://fluent.tx3.land). The tool list then includes `transfer_preprod_transfer`.
+Connect your agent to Fluent as [the guide](/tx3/consuming/agents#connect) shows. On the hosted service, turn on the protocol `open-tx3/transfer`, version `0.1.1`, network `preprod`, on the protocols page of [fluent.tx3.land](https://fluent.tx3.land). The tool list then includes `transfer_preprod_transfer`.
 
 The user needs a wallet set to preprod that can import and sign an unsigned transaction, and test ADA at their address for the amount plus the fee. Test ADA comes from the [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 
@@ -47,7 +47,7 @@ Call `fluent_get_skill`:
 { "protocol": "transfer_preprod" }
 ```
 
-The result names the protocol (`open-tx3/transfer`, version `0.1.0`, network `preprod`, registration `transfer_preprod`), the Skill revision, one dependency, and the Skill as Markdown. The dependency is `wallet-address`: the user's own preprod address, which Fluent cannot look up. Read the Skill to the end before going on.
+The result names the protocol (`open-tx3/transfer`, version `0.1.1`, network `preprod`, registration `transfer_preprod`), the Skill revision, one dependency, and the Skill as Markdown. The dependency is `wallet-address`: the user's own preprod address, which Fluent cannot look up. Read the Skill to the end before going on.
 
 ## 3. Ask for each missing input
 
@@ -101,10 +101,10 @@ The tool returns an unsigned transaction. With placeholders for the addresses, U
   "protocol": {
     "scope": "open-tx3",
     "name": "transfer",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "registration_slug": "transfer_preprod",
     "registration_revision": "<registration revision>",
-    "tii_digest": "sha256:fcc527ea7165969f472870772b64cdbe9b4ad59ad27231790bc484de79983014"
+    "tii_digest": "sha256:fc399e6e1f42a0f742c690be9adeaf942f5ad954636775f131ee3ff6bdeef793"
   },
   "tx_hash": "<transaction hash>",
   "unsigned_tx_cbor_hex": "<unsigned transaction CBOR>",
