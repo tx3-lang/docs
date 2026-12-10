@@ -55,16 +55,16 @@ Your MCP client starts Fluent as a child process and talks to it over stdin and 
 
 Fluent is published as the container image `ghcr.io/tx3-lang/tx3-fluent`, version `v0.1.0`. To build the `fluent` binary instead, clone [tx3-fluent](https://github.com/tx3-lang/tx3-fluent) at tag `v0.1.0` and run `cargo install --locked --path crates/fluent-server` in the checkout.
 
-1. Make a directory with one registration. A registration binds one published protocol to one network. This one takes `open-tx3/transfer:0.1.0` on preprod from the Tx3 registry, using the bundle that the hosted service serves:
+1. Make a directory with one registration. A registration binds one published protocol to one network. This one takes `open-tx3/transfer:0.1.1` on preprod from the Tx3 registry, using the bundle that the hosted service serves:
 
    ```sh
    mkdir -p ~/fluent/registrations/transfer_preprod
    cd ~/fluent/registrations/transfer_preprod
-   curl -fsSLO https://raw.githubusercontent.com/tx3-lang/tx3-fluent/v0.1.0/deploy/hosted/registrations/transfer_preprod/registration.toml
-   curl -fsSLO https://raw.githubusercontent.com/tx3-lang/tx3-fluent/v0.1.0/deploy/hosted/registrations/transfer_preprod/SKILL.md
+   curl -fsSLO https://raw.githubusercontent.com/tx3-lang/tx3-fluent/3ba91d1b1a8bab285db4a941e0c557ba4d558163/deploy/hosted/registrations/transfer_preprod/registration.toml
+   curl -fsSLO https://raw.githubusercontent.com/tx3-lang/tx3-fluent/3ba91d1b1a8bab285db4a941e0c557ba4d558163/deploy/hosted/registrations/transfer_preprod/SKILL.md
    ```
 
-   `registration.toml` names the registry (`https://oci.tx3.land`), the reference (`open-tx3/transfer:0.1.0`), the manifest and TII digests, and the network. Fluent fetches the protocol's interface from the registry at startup and rejects it if the digests do not match. `SKILL.md` is the Skill that the agent reads before calling the protocol's tools.
+   `registration.toml` names the registry (`https://oci.tx3.land`), the reference (`open-tx3/transfer:0.1.1`), the manifest and TII digests, and the network. Fluent fetches the protocol's interface from the registry at startup and rejects it if the digests do not match. `SKILL.md` is the Skill that the agent reads before calling the protocol's tools.
 
 2. Write `~/fluent/fluent.toml`. The paths are the container's: `~/fluent` is mounted at `/data`. For the binary, write `dir` as the absolute host path of `~/fluent/registrations`.
 
@@ -117,7 +117,7 @@ Client-specific steps for Claude Desktop, Claude Code and MCP Inspector are in [
 
 ## Find a protocol
 
-Published protocols are in the Tx3 registry. Each has a registry entry, such as [open-tx3/transfer](https://tx3.land/protocol/open-tx3/transfer), and a reference with a version, such as `open-tx3/transfer:0.1.0` at `oci.tx3.land`.
+Published protocols are in the Tx3 registry. Each has a registry entry, such as [open-tx3/transfer](https://tx3.land/protocol/open-tx3/transfer), and a reference with a version, such as `open-tx3/transfer:0.1.1` at `oci.tx3.land`.
 
 Fluent serves registrations of those protocols. List the tools to see which ones you can use:
 
@@ -125,7 +125,7 @@ Fluent serves registrations of those protocols. List the tools to see which ones
 - `fluent_inspect_address` decodes a Cardano address offline and reports its network.
 - One tool per transaction of each registration. Its name is `<registration slug>_<transaction>`, for example `transfer_preprod_transfer`: registration `transfer_preprod`, transaction `transfer`.
 
-A transaction tool's description names the protocol, version and network, for example "Prepares an UNSIGNED preprod transaction for open-tx3/transfer:0.1.0". Its input schema lists every input the transaction needs.
+A transaction tool's description names the protocol, version and network, for example "Prepares an UNSIGNED preprod transaction for open-tx3/transfer:0.1.1". Its input schema lists every input the transaction needs.
 
 If the protocol the user wants is not in the tool list, say so. On the hosted service, the user may need to turn it on at [fluent.tx3.land](https://fluent.tx3.land) and refresh the connector.
 
@@ -206,6 +206,6 @@ Editor and agent plugins can add Tx3 to your coding agent. Until setup for each 
 
 Worked examples, one per published protocol:
 
-- [Transfer on preprod](/tx3/consuming/agents/transfer): send test ADA from one address to another with `open-tx3/transfer:0.1.0`.
+- [Transfer on preprod](/tx3/consuming/agents/transfer): send test ADA from one address to another with `open-tx3/transfer:0.1.1`.
 
 Further protocols are added here as they are published.
