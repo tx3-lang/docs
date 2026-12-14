@@ -32,7 +32,7 @@ The result of every successful `transfer_preprod_transfer` call names the TII di
 
 Connect your agent to Fluent as [the guide](/tx3/consuming/agents#connect) shows. On the hosted service, turn on the protocol `open-tx3/transfer`, version `0.1.1`, deployment `preprod`, on the protocols page of [fluent.tx3.land](https://fluent.tx3.land). The tool list then includes `transfer_preprod_transfer`.
 
-The user needs a wallet set to preprod that can import and sign an unsigned transaction, and test ADA at their address for the amount plus the fee. Test ADA comes from the [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+The user needs a wallet set to preprod that can import and sign an unsigned transaction, and one UTxO at their address holding test ADA for the amount plus the fee. Test ADA comes from the [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 
 ## 1. The user's request
 
@@ -112,7 +112,6 @@ The tool returns an unsigned transaction. With placeholders for the addresses, U
   "unsigned_tx_cbor_hex": "<unsigned transaction CBOR>",
   "summary": {
     "inputs": [
-      { "ref": "<tx hash>#<index>" },
       { "ref": "<tx hash>#<index>" }
     ],
     "outputs": [
@@ -128,13 +127,13 @@ The tool returns an unsigned transaction. With placeholders for the addresses, U
 }
 ```
 
-The fee, the change and the number of inputs depend on the UTxOs the sender's address holds, so yours will differ from these.
+The fee and the change depend on the UTxO the resolver picks from the sender's address, so yours will differ from these.
 
 The expected effects are:
 
-- Inputs: one or more UTxOs from the sender's address. The resolver chose them; the user did not.
+- One input: one UTxO from the sender's address. The resolver chose it; the user did not.
 - An output to the receiver holding exactly `quantity`, here 3,000,000 lovelace.
-- A change output to the sender's address: the inputs' value minus the amount and the fee, plus any tokens the spent UTxOs held. This protocol cannot send tokens.
+- A change output to the sender's address: the input's value minus the amount and the fee, plus any tokens the spent UTxO held. This protocol cannot send tokens.
 - The fee, paid by the sender, here 169,725 lovelace (about 0.17 ADA).
 - Nothing minted or burned (`mint` is empty), and no scripts.
 
@@ -144,7 +143,9 @@ Then tell the user, for example:
 
 > I prepared an unsigned preprod transaction that sends 3 ADA (3,000,000 lovelace) to your friend's address. Your address pays a network fee of 0.169725 ADA and gets the rest back as change. Nothing has been signed or sent yet.
 
-If the call fails with `insufficient_funds` or `input_not_resolved`, the sender's address does not hold enough test ADA for the amount plus the fee, or its funds are not visible to the resolver yet. Suggest the faucet and trying again later.
+If the call fails with `insufficient_funds`, no single UTxO of the sender's address covers the amount plus the fee. This protocol spends one UTxO and does not combine several, so the cause may be how the funds are split, not the total: an address holding 50 ADA in ten UTxOs of 5 ADA cannot send 8 ADA. Do not tell the user their balance is too low. Suggest a smaller amount, consolidating their funds into one UTxO from their wallet, or adding funds; a faucet payment arrives as one UTxO. If the user funded the address moments ago, the payment may not be visible to the resolver yet; suggest trying again shortly.
+
+If the call fails with `input_not_resolved`, the sender's funds may not be visible to the resolver yet. Suggest trying again later.
 
 ## 6. Wallet review
 
