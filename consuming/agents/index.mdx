@@ -10,7 +10,7 @@ Machine-readable source: [this page as raw Markdown](https://raw.githubuserconte
 
 This page is for AI agents, and for the people who set one up. It explains how to use a published Tx3 protocol through Tx3 Fluent, an MCP server that turns Tx3 protocols into tools. Every section is plain text so that an agent reading the raw source sees everything a person sees.
 
-For one complete run, see [the Transfer example on preprod](/tx3/consuming/agents/transfer).
+For one complete run, see [the Transfer example on preprod](/tx3/consuming/agents/transfer). Examples for further protocols are listed under [Protocols](#protocols).
 
 ## What Fluent does and does not do
 
@@ -200,12 +200,24 @@ The summary shows what these bytes would do if signed and submitted now. It does
 
 ## Plugins
 
-Editor and agent plugins can add Tx3 to your coding agent. Until setup for each editor is published on this site, start from the [tx3-skills README](https://github.com/tx3-lang/tx3-skills#readme).
+The Tx3 plugin adds the Tx3 Skills and the local `tx3-mcp` server to a coding agent, for authoring and inspecting Tx3 protocols. Setup, checks and tested versions are on [Tx3 plugins for coding agents](/tx3/consuming/agents/plugins):
+
+- [Claude Code](/tx3/consuming/agents/plugins#claude-code): the `tx3` plugin catalog, `tx3-skills` 0.2.0.
+- [Codex](/tx3/consuming/agents/plugins#codex): the `tx3` plugin catalog, `tx3-skills` 0.2.0.
+- [Cursor](/tx3/consuming/agents/plugins#cursor): install from source at `cursor-v0.2.0`; the Cursor Marketplace listing is in Cursor's review.
+- [OpenCode](/tx3/consuming/agents/plugins#opencode): the npm package `opencode-tx3` 0.2.0.
 
 ## Protocols
 
 Worked examples, one per published protocol:
 
 - [Transfer on preprod](/tx3/consuming/agents/transfer): send test ADA from one address to another with `open-tx3/transfer:0.1.1`.
+- [Minswap V2 on preprod](/tx3/consuming/agents/minswap-v2): place an order that swaps ADA for MIN with `open-tx3/minswap-v2:0.1.1` (`place_exact_in_order`).
+- [WingRiders V2 on mainnet](/tx3/consuming/agents/wingriders-v2): place a swap request for SNEK with `open-tx3/wingriders-v2:0.1.1` (`place_swap_request`).
+- [Dano Finance CLMM on preprod](/tx3/consuming/agents/dano-clmm): swap ADA through one Danogo pool with `open-tx3/dano-clmm:0.1.1` (`swap_single_pool`).
+
+Outstanding:
+
+- Liqwid V2 (`open-tx3/liqwid-v2:0.1.1`, `supply_ada` on preview): published in the registry, but not yet checked end to end through Fluent. It has no example yet.
 
 Further protocols are added here as they are published.
