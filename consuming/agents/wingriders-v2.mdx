@@ -1,0 +1,191 @@
+---
+title: "Example: WingRiders V2 swap request on mainnet"
+description: A complete preparation of an unsigned WingRiders V2 swap request that offers ADA for SNEK on mainnet, with open-tx3/wingriders-v2 through Tx3 Fluent's MCP tools.
+sidebar:
+  label: "Example: WingRiders V2 on mainnet"
+  order: 3
+---
+
+Machine-readable source: [this page as raw Markdown](https://raw.githubusercontent.com/tx3-lang/docs/main/consuming/agents/wingriders-v2.mdx).
+
+This example prepares one WingRiders V2 swap request on Cardano mainnet with the protocol `open-tx3/wingriders-v2`. The request offers ADA for at least a minimum amount of SNEK in the ADA/SNEK pool that the deployment pins. It follows [the agent guide](/tx3/consuming/agents) step by step.
+
+This is mainnet: the ADA is real. Prepare a request only for an amount the user asked for, and repeat every amount before you prepare.
+
+A request is not the swap. The transaction you prepare locks the ADA at the WingRiders request address. A WingRiders agent applies the request later, in its own transaction, and only if the pool can pay the minimum before the deadline.
+
+## Release
+
+| Field | Value |
+| --- | --- |
+| Protocol | `open-tx3/wingriders-v2` |
+| Registry version | `open-tx3/wingriders-v2:0.1.1` at `oci.tx3.land` |
+| Registry entry | [tx3.land/protocol/open-tx3/wingriders-v2](https://tx3.land/protocol/open-tx3/wingriders-v2) |
+| Tagged source | [open-tx3/wingriders-protocols `v0.1.1`](https://github.com/open-tx3/wingriders-protocols/tree/v0.1.1/wingriders-v2), commit `8df0a3a4ef29c36cb670a0c1bad158d0098fddfb` |
+| Manifest digest | `sha256:81e7cfbdad9e61df477b71d2825e27d9089c1bf11a78a3fa0551a87dbccfeb5e` |
+| TII digest | `sha256:b69e249d79556ddd30feba75c5d0cf3cf8c034eb08ecd79fd6414266f85d3b1f` |
+| Network | mainnet |
+| Operation | `place_swap_request` |
+| Registration slug | `wingriders_v2` |
+| Tools | `fluent_get_skill`, `fluent_inspect_address`, `wingriders_v2_mainnet_place_swap_request` |
+
+The result of every successful `wingriders_v2_mainnet_place_swap_request` call names the TII digest in `protocol.tii_digest`. If it differs from the one above, the registration serves another release, and this page does not describe it.
+
+## Before you start
+
+Connect your agent to Fluent as [the guide](/tx3/consuming/agents#connect) shows.
+
+- On the hosted service, turn on the protocol `open-tx3/wingriders-v2`, version `0.1.1`, network `mainnet`, on the protocols page of [fluent.tx3.land](https://fluent.tx3.land). The tool list then includes `wingriders_v2_mainnet_place_swap_request`.
+- On a local server, use Fluent `v0.2.2` with [the `wingriders_v2` registration](https://github.com/tx3-lang/tx3-fluent/tree/v0.2.2/deploy/hosted/registrations/wingriders_v2), a `[networks.mainnet]` endpoint, and a `[[selections]]` entry, `registration = "wingriders_v2"` and `profile = "mainnet"`. [Fluent's stdio guide](https://github.com/tx3-lang/tx3-fluent/blob/v0.2.2/docs/stdio.md) shows the configuration. The registration holds no `SKILL.md`: the Skill ships inside the registry artifact.
+
+The user needs a mainnet wallet that can import and sign an unsigned transaction. The address they give must hold the request's total (the ADA offered, plus a 2 ADA deposit, plus a 2 ADA agent fee) and about 2 ADA more for the network fee and the change.
+
+## 1. The user's request
+
+> Swap 252 ADA for SNEK on WingRiders.
+
+The user wants to pay ADA and receive SNEK, the token of the pool this deployment pins, so `wingriders_v2_mainnet_place_swap_request` fits. It cannot sell SNEK, trade another pair, or cancel or reclaim a request; if the user asks for one of those, or wants a token other than SNEK, say so and stop. The user did not name a network; this tool prepares mainnet transactions only, so confirm that they mean mainnet.
+
+## 2. Load the Skill
+
+Call `fluent_get_skill`:
+
+```json
+{ "protocol": "wingriders_v2" }
+```
+
+The result names the protocol (`open-tx3/wingriders-v2`, version `0.1.1`), the Skill revision, four dependencies and the Skill as Markdown. The dependencies are what Fluent cannot supply:
+
+- `wallet-address`: the user's own base address on mainnet, with a key payment part and a key stake part.
+- `deployment-values`: the pool token, its decimals, the agent fee and the deposit ("oil").
+- `swap-quote`: the SNEK the pool would pay now for the ADA offered, from WingRiders' own app, or the least amount the user accepts.
+- `current-time`: the current time, to set the deadline.
+
+Read the Skill to the end before going on. Where the Skill and this page differ, the Skill wins.
+
+## 3. Ask for each missing input
+
+`wingriders_v2_mainnet_place_swap_request` takes six inputs, all required:
+
+| Input | Meaning | Where it comes from |
+| --- | --- | --- |
+| `owner` | The user's base address. It pays the request and the fee, signs, gets the change, and receives the SNEK and the deposit. | Ask the user. |
+| `owner_pkh` | The payment key hash of `owner`, 56 hex digits. | Decode it from `owner`. |
+| `owner_stake_key` | The stake key hash of `owner`, 56 hex digits. | Decode it from `owner`. |
+| `offer_lovelace` | The ADA offered, in lovelace, without the deposit and the agent fee. | Ask the user. |
+| `min_receive` | The least SNEK the user accepts. SNEK has no decimals, so this counts whole SNEK. | The quote reduced by the user's slippage tolerance, rounded down. |
+| `deadline_ms` | The last moment an agent may apply the request, in POSIX milliseconds. | The current time plus the wait the user chooses. |
+
+The deployment binds the request address, the pool token, the agent fee and the deposit; you do not pass them. The mainnet Deployment section of [the protocol's README](https://github.com/open-tx3/wingriders-protocols/tree/v0.1.1/wingriders-v2) gives the request address `addr1w8qnfkpe5e99m7umz4vxnmelxs5qw5dxytmfjk964rla98q605wte`, the pool token SNEK (policy `279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f`, name `534e454b`, no decimals), an agent fee of 2,000,000 lovelace and a deposit of 2,000,000 lovelace.
+
+The request gives the amount but not the address, the minimum or the deadline. Ask for each missing one, and confirm the amount:
+
+- Address: "I can't see your wallet, so I need your address on this network to prepare the swap request. You can copy it from your wallet's receive screen; it starts with addr1."
+- Amount: "That is 252 ADA (252,000,000 lovelace) offered, on Cardano mainnet. The request also locks a 2 ADA deposit, which comes back with the SNEK, and a 2 ADA agent fee: 256 ADA in all. Your address needs about 258 ADA. Is that right?"
+- Slippage: "WingRiders quotes <quote> SNEK for 252 ADA now. What slippage tolerance do you accept, as a percentage?"
+- Deadline: "How long may the request wait to be filled? If you have no preference, I propose three hours."
+
+Repeat the minimum and the deadline back, the deadline as a date and time with its time zone. Never pick the amount, the tolerance, the deadline or the address yourself, and never write the deadline in seconds.
+
+Check the address with `fluent_inspect_address`:
+
+```json
+{ "address": "<owner address>" }
+```
+
+It must report `network` `mainnet`. If it reports `preprod_or_preview` (it starts with `addr_test1`), stop: this tool prepares mainnet transactions only. It must be a base address with a key payment part and a key stake part. Encode a base address from `owner_pkh` and `owner_stake_key` and check that it equals the user's address character for character; if it does not, stop.
+
+## 4. Prepare the transaction
+
+The inventory's public resolution of this release used the values below. They come from a public mainnet address and a deadline of 2027-01-31 00:00 UTC. Never use them, or any value on this page, for the user: their address, key hashes, amount, minimum and deadline come from them and from the current pool.
+
+```json
+{
+  "owner": "addr1q9ckjt72ku92z462xspn8dqplcj9yg306js35c3878npmwj38t7l5cc6pek9wzfcqqr0mcmxlz6mynjfsehkzkt3m80s7u8zm9",
+  "owner_pkh": "71692fcab70aa1574a340333b401fe2452222fd4a11a6227f1e61dba",
+  "owner_stake_key": "513afdfa631a0e6c5709380006fde366f8b5b24e49866f615971d9df",
+  "offer_lovelace": 252000000,
+  "min_receive": 87974,
+  "deadline_ms": 1801353600000
+}
+```
+
+## 5. Read the result
+
+The public resolution of these inputs on 2026-12-13 at 15:37:14 UTC, on the public mainnet TRP endpoint, returned transaction `3cd7d23a0c85406b1f72198fe10f01747e1ffb886765e85031f2431e46f6087b`. Its decoded effects are recorded in [the inventory's resolution record](https://github.com/tx3-lang/e2e/blob/2f7f2243afa6c1b36ec02ce693ae01745df4a548/inventory/evidence/wingriders-v2/20261213T153714Z-resolution.json). Fluent's tool, called with the same inputs on 2026-12-14, returned the same request output from another of the address's UTxOs ([the tools record](https://github.com/tx3-lang/e2e/blob/2f7f2243afa6c1b36ec02ce693ae01745df4a548/inventory/tools-and-skills/evidence/wingriders-v2/20261214T095709Z-tools.json)). For the resolution's transaction, the result looks like this, with placeholders for the registration revision and the CBOR:
+
+```json
+{
+  "status": "prepared_unsigned",
+  "signed": false,
+  "submitted": false,
+  "network": "mainnet",
+  "transaction": "place_swap_request",
+  "protocol": {
+    "scope": "open-tx3",
+    "name": "wingriders-v2",
+    "version": "0.1.1",
+    "registration_slug": "wingriders_v2",
+    "profile": "mainnet",
+    "registration_revision": "<registration revision>",
+    "tii_digest": "sha256:b69e249d79556ddd30feba75c5d0cf3cf8c034eb08ecd79fd6414266f85d3b1f"
+  },
+  "tx_hash": "3cd7d23a0c85406b1f72198fe10f01747e1ffb886765e85031f2431e46f6087b",
+  "unsigned_tx_cbor_hex": "<unsigned transaction CBOR>",
+  "summary": {
+    "inputs": [
+      { "ref": "cfee29292a13e828cecc86091eea02f22de9d280124f911fdb7571b308a6743f#1" }
+    ],
+    "outputs": [
+      {
+        "address": "addr1w8qnfkpe5e99m7umz4vxnmelxs5qw5dxytmfjk964rla98q605wte",
+        "lovelace": 256000000,
+        "assets": []
+      },
+      {
+        "address": "addr1q9ckjt72ku92z462xspn8dqplcj9yg306js35c3878npmwj38t7l5cc6pek9wzfcqqr0mcmxlz6mynjfsehkzkt3m80s7u8zm9",
+        "lovelace": 13684610,
+        "assets": []
+      }
+    ],
+    "fee_lovelace": 1674081,
+    "mint": [],
+    "validity": {},
+    "required_signers": ["71692fcab70aa1574a340333b401fe2452222fd4a11a6227f1e61dba"]
+  },
+  "next_steps": "<what the user does next>"
+}
+```
+
+The fee, the change and the inputs depend on the UTxOs at the user's address, so yours will differ. The expected effects, as the resolution record decoded them, are:
+
+- Input: one or more UTxOs from the owner's address, chosen by the resolver.
+- The request output, at the request address `addr1w8qnfkpe5e99m7umz4vxnmelxs5qw5dxytmfjk964rla98q605wte`. It holds 256,000,000 lovelace, the 252,000,000 offered plus the 2,000,000 agent fee plus the 2,000,000 deposit, and no other asset.
+- The request datum: a deposit of 2,000,000 lovelace; the owner's payment key hash `71692fcab70aa1574a340333b401fe2452222fd4a11a6227f1e61dba` and stake key hash `513afdfa631a0e6c5709380006fde366f8b5b24e49866f615971d9df` as beneficiary and as owner, with no compensation datum; a deadline of 1801353600000 (2027-01-31 00:00 UTC); asset A ADA and asset B SNEK (policy `279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f`, name `534e454b`); a swap from A to B for at least 87,974 SNEK; and scales of 1.
+- The owner's payment key hash as the only required signer.
+- A change output to the owner's address.
+- The fee, here 1,674,081 lovelace (about 1.67 ADA).
+- Nothing minted or burned, no reference inputs and no validity bounds.
+
+Fluent's summary shows the outputs, the signer, the fee and the rest, but not the request datum. Tell the user the datum values as the arguments you passed, not as proven. Then check what the summary does show:
+
+- The request output is at the request address above and holds exactly the ADA offered plus the agent fee plus the deposit, and no other asset.
+- The only required signer is the payment key hash of the address the user gave.
+- The change output holds at least about 1 ADA, plus more for any tokens it carries as the Skill describes. Below that, the network rejects the transaction: follow the Skill's remedies.
+
+If anything differs, tell the user and do not offer the transaction. Otherwise tell them, for example:
+
+> I prepared an unsigned mainnet transaction that places a WingRiders V2 swap request: it locks 256 ADA (252 ADA offered, a 2 ADA deposit that comes back with the SNEK, and a 2 ADA agent fee) asking for at least 87,974 SNEK by 31 January 2027, 00:00 UTC. Your address pays a network fee of about 1.67 ADA and gets the rest back as change. The SNEK arrives only when a WingRiders agent applies the request, and only if the pool can pay that minimum before the deadline. Nothing has been signed or sent yet.
+
+If the call fails with `insufficient_funds`, the address does not hold the request's total plus the fee. Use the Skill's wording: ask how much ADA the wallet can spend, and suggest one payment to the same address.
+
+## 6. Wallet review
+
+Give the user `unsigned_tx_cbor_hex` and ask them to:
+
+1. Open their wallet and check it is on mainnet.
+2. Import the unsigned transaction.
+3. Check that the ADA leaving the wallet is the request's total plus the fee, and that the fee is acceptable. If the wallet shows the request datum, check the minimum and the deadline there.
+4. Sign and submit in the wallet.
+
+Until they do, no ADA moves and no request exists. A request still unfilled at its deadline stays locked until the user reclaims it in WingRiders' own app.

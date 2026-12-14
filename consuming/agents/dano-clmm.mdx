@@ -1,0 +1,216 @@
+---
+title: "Example: Dano Finance CLMM swap on preprod"
+description: A complete preparation of an unsigned swap of ADA for fUSDM through one Danogo concentrated-liquidity pool on preprod, with open-tx3/dano-clmm through Tx3 Fluent's MCP tools.
+sidebar:
+  label: "Example: Dano Finance on preprod"
+  order: 4
+---
+
+Machine-readable source: [this page as raw Markdown](https://raw.githubusercontent.com/tx3-lang/docs/main/consuming/agents/dano-clmm.mdx).
+
+This example prepares one swap of ADA for fUSDM through a single Danogo concentrated-liquidity (CLMM) pool on the preprod testnet, with the protocol `open-tx3/dano-clmm`. Danogo is run by Dano Finance. It follows [the agent guide](/tx3/consuming/agents) step by step. Preprod ADA and tokens have no monetary value.
+
+Unlike an order book or a batched exchange, the swap happens in the transaction you prepare: it spends the pool's UTxO and pays it back with the new reserves. The pool accepts only the exact output its curve computes, so most inputs are read from the current pool and chain state just before preparing.
+
+## Release
+
+| Field | Value |
+| --- | --- |
+| Protocol | `open-tx3/dano-clmm` |
+| Registry version | `open-tx3/dano-clmm:0.1.1` at `oci.tx3.land` |
+| Registry entry | [tx3.land/protocol/open-tx3/dano-clmm](https://tx3.land/protocol/open-tx3/dano-clmm) |
+| Tagged source | [open-tx3/dano-protocols `v0.1.1`](https://github.com/open-tx3/dano-protocols/tree/v0.1.1/dano-clmm), commit `fac5120a02ba15c7394860cf8c8034326627d9ca` |
+| Manifest digest | `sha256:b282fff3a30997ff89e9e50dc05d30408c06d66418d97e2857a64ff499fa3823` |
+| TII digest | `sha256:d976d99a2cd1e5c4b9798ab576f82fb173d783e8374386274bc5902f2dd22c7d` |
+| Network | preprod |
+| Operation | `swap_single_pool` |
+| Registration slug | `dano_clmm` |
+| Tools | `fluent_get_skill`, `fluent_inspect_address`, `dano_clmm_preprod_swap_single_pool` |
+
+The result of every successful `dano_clmm_preprod_swap_single_pool` call names the TII digest in `protocol.tii_digest`. If it differs from the one above, the registration serves another release, and this page does not describe it.
+
+## Before you start
+
+Connect your agent to Fluent as [the guide](/tx3/consuming/agents#connect) shows.
+
+- On the hosted service, turn on the protocol `open-tx3/dano-clmm`, version `0.1.1`, network `preprod`, on the protocols page of [fluent.tx3.land](https://fluent.tx3.land). The tool list then includes `dano_clmm_preprod_swap_single_pool`.
+- On a local server, use Fluent `v0.2.2` with [the `dano_clmm` registration](https://github.com/tx3-lang/tx3-fluent/tree/v0.2.2/deploy/hosted/registrations/dano_clmm), and select it on preprod with a `[[selections]]` entry, `registration = "dano_clmm"` and `profile = "preprod"`. [Fluent's stdio guide](https://github.com/tx3-lang/tx3-fluent/blob/v0.2.2/docs/stdio.md) shows the configuration. The registration holds no `SKILL.md`: the Skill ships inside the registry artifact.
+
+The user needs a wallet set to preprod that can import and sign an unsigned transaction, and two UTxOs in it: one that pays the swap, holding at least 3 ADA more than the amount, and a second, ADA-only one of at least 5 ADA for collateral. Test ADA comes from the [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+
+You also need the pool's current state, a quote and the chain time. They come from the Danogo app, the Danogo CLMM SDK or a preprod chain explorer, as the Skill describes.
+
+## 1. The user's request
+
+> Swap 1 ADA for fUSDM on Danogo, on preprod.
+
+The user wants to pay ADA and receive the other token of one Danogo pool whose token X is ADA, so `dano_clmm_preprod_swap_single_pool` fits. It cannot sell the token for ADA, route over several pools or add liquidity; if the user asks for one of those, say so and stop. Agree with the user on the pool first: its token (here fUSDM, policy `834a15101873b4e1ddfaa830df46792913995d8738dcde34eda27905`, name `665553444d`) and its current UTxO. Several pools can trade the same pair at different prices.
+
+## 2. Load the Skill
+
+Call `fluent_get_skill`:
+
+```json
+{ "protocol": "dano_clmm" }
+```
+
+The result names the protocol (`open-tx3/dano-clmm`, version `0.1.1`), the Skill revision, five dependencies and the Skill as Markdown. The dependencies are what Fluent cannot supply:
+
+- `wallet-address`: the user's own payment address on preprod.
+- `wallet-utxos`: the UTxO that pays the swap and an ADA-only collateral UTxO of at least 5 ADA.
+- `pool-state`: the pool's current UTxO, its address, its datum, its staking script's reward account and balance, and the UTxO carrying the staking script.
+- `swap-quote`: the exact token output for the ADA paid, from the Danogo CLMM SDK's `calculateSwapOut`, with the staking reward added to the ADA reserve.
+- `chain-time`: the current preprod slot and the Danogo epoch at the validity start, from the SDK's `getEpoch`.
+
+Read the Skill to the end before going on. Where the Skill and this page differ, the Skill wins.
+
+## 3. Ask for each missing input
+
+`dano_clmm_preprod_swap_single_pool` takes fifteen inputs, all required:
+
+| Input | Meaning | Where it comes from |
+| --- | --- | --- |
+| `trader` | The user's payment address. It pays the ADA, receives the token and the change. | Ask the user. |
+| `trader_utxo` | The user's UTxO that pays, as `txhash#index`. | Ask the user, or read it from a preprod explorer for their address. |
+| `pool` | The address of the chosen pool's UTxO. | Read it from the pool UTxO; never build it. |
+| `pool_ref` | The pool's current UTxO, as `txhash#index`. | Read it right before preparing: every swap through the pool spends it. |
+| `poolstaking` | The reward account of the pool's staking script. | Pool state. |
+| `staking_ref` | The UTxO carrying the pool's staking script as a reference script. | Pool state. |
+| `staking_reward` | The balance of that reward account, in lovelace. It goes to the pool, not to the user. | Pool state. |
+| `amount_in` | The ADA paid into the pool, in lovelace, without the swap fee. | Ask the user. |
+| `amount_out` | The exact token output, in base units. It is not a minimum: the pool rejects any other amount. | The quote. |
+| `since_slot`, `until_slot` | The validity interval, at most 360 slots wide. | Chain time: start shortly before the current slot. |
+| `current_epoch` | The Danogo epoch at `since_slot`, not a Cardano epoch. | Chain time, from the SDK. |
+| `pool_index` | The position of `pool_ref` among the two spent inputs sorted by hash, then index: one byte in hex. | Derive it. |
+| `config_index` | The position of the protocol configuration among the three reference inputs sorted the same way: one byte in hex. | Derive it. |
+| `delta_word` | `amount_in` as a 32-byte big-endian integer in hex. | Derive it. |
+
+The deployment binds the pool validator's reference UTxO, the protocol configuration and the pool validator's reward account; you do not pass them. The preprod Deployment section of [the protocol's README](https://github.com/open-tx3/dano-protocols/tree/v0.1.1/dano-clmm) gives the pool validator script reference `2e19cca74e3badcab26aef7574aa1885ba97228a254ca227ba2f79f2b75fd136#0` and the protocol configuration `3775af36f485f9c97101ee5b9b360c34f0f8e12186bc9060f358b7fc8ce468a4#0`, whose swap fee is 100,000 lovelace.
+
+The request gives the amount but nothing else the user holds. Ask for each missing one, and confirm the amount:
+
+- Address: "I can't see your wallet, so I need your payment address on this network to prepare the swap. You can copy it from your wallet's receive screen; it starts with addr_test1."
+- UTxOs: "I need the exact UTxO that will pay for the swap, with at least 4 ADA, and a second ADA-only UTxO of at least 5 ADA for collateral, as transaction hash and output index. I can't read your wallet's UTxOs myself."
+- Amount: "That is 1 ADA (1,000,000 lovelace) paid into the pool, plus a 0.1 ADA swap fee. Is that right?"
+- Minimum: "The pool pays exactly <quote> base units of fUSDM for 1 ADA now. What is the least you accept?" Stop if the quote is below it.
+
+Never pick an amount, a UTxO or an address yourself.
+
+Check the address with `fluent_inspect_address`:
+
+```json
+{ "address": "<trader address>" }
+```
+
+It must report `network` `preprod_or_preview`; ask the user to confirm it is a preprod address. If it reports `kind` `stake` (it starts with `stake_test1`), ask for the payment address instead.
+
+## 4. Prepare the transaction
+
+The inventory's public resolution of this release used the values below. They come from a public test wallet, and the pool UTxO, the slots and the epoch were current on that day only. Never use them, or any value on this page, for the user: read the pool and chain state again, and take the user's address, UTxO and amount from them.
+
+```json
+{
+  "trader": "addr_test1qq7ryz6elnkr7taz0ausqhq7aj2c9l605a34jcq9qhkrzvyg4crtgfpvxyrg6zqlfgq409m7ydc2a6smvy4mrp0g29msz8vk5s",
+  "trader_utxo": "e3c8feaf24df734424565b890ecf66fe27cf89aa60941ebe6c5d2b218528714c#4",
+  "pool": "addr_test1xqzqg8pudw58kvlje84h7ld74cajvqpu8cve6suthxvn9g5gnh6vxxytfck7gqchltwx7uwetrvycvas8np380jhhn5q3rl0f6",
+  "pool_ref": "db368ff5cad1ec411e7600e99dee10fd24dc18010d130cb3f2724cf18293406d#0",
+  "poolstaking": "stake_test17zyfmaxrrz95ut0yqvtl4hr0w8v43kzvxwcrescnhetme6qq8te26",
+  "staking_ref": "84df84b1e1365d6cd74cb292120dde51f2bcafe8651bbee2521c3cd706ce1666#1",
+  "staking_reward": 0,
+  "amount_in": 1000000,
+  "amount_out": 366101,
+  "since_slot": 141492912,
+  "until_slot": 141493272,
+  "current_epoch": 83259,
+  "pool_index": "00",
+  "config_index": "01",
+  "delta_word": "00000000000000000000000000000000000000000000000000000000000f4240"
+}
+```
+
+## 5. Read the result
+
+The public resolution of these inputs on 2026-12-13 at 15:37:12 UTC, on the public preprod TRP endpoint, returned transaction `b1f4145ad0636fb8e00dbb68196f900e43e1f509b638a367c8221bdb57b41bd4`. Its decoded effects are recorded in [the inventory's resolution record](https://github.com/tx3-lang/e2e/blob/2f7f2243afa6c1b36ec02ce693ae01745df4a548/inventory/evidence/dano-clmm/20261213T153712Z-resolution.json). Fluent's tool, called on 2026-12-14 with a later validity interval and epoch, returned the same outputs ([the tools record](https://github.com/tx3-lang/e2e/blob/2f7f2243afa6c1b36ec02ce693ae01745df4a548/inventory/tools-and-skills/evidence/dano-clmm/20261214T095712Z-tools.json)). For the resolution's transaction, the result looks like this, with placeholders for the registration revision and the CBOR:
+
+```json
+{
+  "status": "prepared_unsigned",
+  "signed": false,
+  "submitted": false,
+  "network": "preprod",
+  "transaction": "swap_single_pool",
+  "protocol": {
+    "scope": "open-tx3",
+    "name": "dano-clmm",
+    "version": "0.1.1",
+    "registration_slug": "dano_clmm",
+    "profile": "preprod",
+    "registration_revision": "<registration revision>",
+    "tii_digest": "sha256:d976d99a2cd1e5c4b9798ab576f82fb173d783e8374386274bc5902f2dd22c7d"
+  },
+  "tx_hash": "b1f4145ad0636fb8e00dbb68196f900e43e1f509b638a367c8221bdb57b41bd4",
+  "unsigned_tx_cbor_hex": "<unsigned transaction CBOR>",
+  "summary": {
+    "inputs": [
+      { "ref": "db368ff5cad1ec411e7600e99dee10fd24dc18010d130cb3f2724cf18293406d#0" },
+      { "ref": "e3c8feaf24df734424565b890ecf66fe27cf89aa60941ebe6c5d2b218528714c#4" }
+    ],
+    "outputs": [
+      {
+        "address": "addr_test1xqzqg8pudw58kvlje84h7ld74cajvqpu8cve6suthxvn9g5gnh6vxxytfck7gqchltwx7uwetrvycvas8np380jhhn5q3rl0f6",
+        "lovelace": 486698217,
+        "assets": [
+          { "policy_id": "04041c3c6ba87b33f2c9eb7f7dbeae3b26003c3e199d438bb99932a2", "asset_name_hex": "5f3deeda6aced9f31a8149e65f745c8bf158467b82ad6e3450803a1af119f62d", "amount": 1 },
+          { "policy_id": "834a15101873b4e1ddfaa830df46792913995d8738dcde34eda27905", "asset_name_hex": "665553444d", "amount": 1084717543 }
+        ]
+      },
+      {
+        "address": "addr_test1qq7ryz6elnkr7taz0ausqhq7aj2c9l605a34jcq9qhkrzvyg4crtgfpvxyrg6zqlfgq409m7ydc2a6smvy4mrp0g29msz8vk5s",
+        "lovelace": 9461854349,
+        "assets": [
+          { "policy_id": "834a15101873b4e1ddfaa830df46792913995d8738dcde34eda27905", "asset_name_hex": "665553444d", "amount": 366101 }
+        ]
+      }
+    ],
+    "fee_lovelace": 1696521,
+    "mint": [],
+    "validity": { "from_slot": 141492912, "until_slot": 141493272 },
+    "required_signers": []
+  },
+  "next_steps": "<what the user does next>"
+}
+```
+
+The fee, the change and the pool's reserves depend on the user's UTxO and the pool's state, so yours will differ. The expected effects, as the resolution record decoded them, are:
+
+- Inputs: the pool's UTxO `db368ff5…#0` and the trader's UTxO `e3c8feaf…#4`, exactly the two passed.
+- Reference inputs: the protocol configuration `3775af36…#0`, the pool validator script `2e19cca7…#0` and the pool staking script `84df84b1…#1`.
+- The pool's successor, at the pool's address. It holds 486,698,217 lovelace: the pool's previous 485,598,217, plus the 1,000,000 paid in, plus the 100,000 swap fee, plus the staking reward of 0. It keeps the pool NFT and 1,084,717,543 fUSDM base units. Its datum keeps the LP fee rate (30 over 10,000) and the circulating LP tokens, adds the platform's share of the LP fee and the protocol swap fee, and sets the last withdraw epoch to 83259, the Danogo epoch at the validity start.
+- The trader's output, at the trader's address, carrying exactly 366,101 fUSDM base units and the change.
+- The validity interval from slot 141492912 to slot 141493272, 360 slots.
+- The fee, here 1,696,521 lovelace (about 1.70 ADA).
+- Nothing minted or burned.
+
+Fluent's summary shows the inputs, the outputs, the fee and the validity, but not the pool's datum, the reference inputs or the staking withdrawal. Tell the user the datum values as the arguments you passed, not as proven. Then check what the summary does show:
+
+- The inputs are the pool UTxO and the user's UTxO you passed.
+- The pool's output is at the pool's address and holds the pool's previous ADA plus the amount, the swap fee and the staking reward, with the token reduced by exactly `amount_out`.
+- The user's output carries exactly `amount_out` of the token they agreed on (policy ID and asset name).
+- The validity interval is the one you passed, at most 360 slots wide.
+
+If anything differs, tell the user and do not offer the transaction. Otherwise tell them, for example:
+
+> I prepared an unsigned preprod transaction that swaps 1 ADA (1,000,000 lovelace) through the Danogo ADA/fUSDM pool for exactly 366,101 base units of fUSDM. You also pay the pool a 0.1 ADA swap fee and a network fee of about 1.70 ADA, and get the rest back as change. It must be signed and submitted within about six minutes, before slot 141493272. Nothing has been signed or sent yet.
+
+If the call fails, another swap may have spent the pool's UTxO, or the window may have passed: read the pool state and the chain time again, get a new quote, and prepare again.
+
+## 6. Wallet review
+
+Give the user `unsigned_tx_cbor_hex` and ask them to:
+
+1. Open their wallet and check it is set to preprod.
+2. Import the unsigned transaction.
+3. Check that the ADA paid and the token received (policy ID, asset name and amount) match what they asked for, and that the fee and the collateral are acceptable.
+4. Sign and submit in the wallet before the validity window closes.
+
+Until they do, no ADA and no token moves. If the window closes, or another swap spends the pool's UTxO first, the transaction fails: prepare it again with fresh pool state.

@@ -1,0 +1,187 @@
+---
+title: "Example: Minswap V2 order on preprod"
+description: A complete preparation of an unsigned Minswap V2 order that offers ADA for MIN on preprod, with open-tx3/minswap-v2 through Tx3 Fluent's MCP tools.
+sidebar:
+  label: "Example: Minswap V2 on preprod"
+  order: 2
+---
+
+Machine-readable source: [this page as raw Markdown](https://raw.githubusercontent.com/tx3-lang/docs/main/consuming/agents/minswap-v2.mdx).
+
+This example prepares one Minswap V2 order on the preprod testnet with the protocol `open-tx3/minswap-v2`. The order offers an exact amount of ADA for at least a minimum amount of MIN in the ADA/MIN pool. It follows [the agent guide](/tx3/consuming/agents) step by step. Preprod ADA and MIN have no monetary value.
+
+An order is not the swap. The transaction you prepare locks the ADA at the Minswap order address. A Minswap batcher fills the order later, in its own transaction, and only if the pool can pay the minimum.
+
+## Release
+
+| Field | Value |
+| --- | --- |
+| Protocol | `open-tx3/minswap-v2` |
+| Registry version | `open-tx3/minswap-v2:0.1.1` at `oci.tx3.land` |
+| Registry entry | [tx3.land/protocol/open-tx3/minswap-v2](https://tx3.land/protocol/open-tx3/minswap-v2) |
+| Tagged source | [open-tx3/minswap-protocols `v0.1.1`](https://github.com/open-tx3/minswap-protocols/tree/v0.1.1/minswap-v2), commit `49c5f8e853e6d93cd57f6b7384593339e2f9bade` |
+| Manifest digest | `sha256:15ad601c4b434643453067af8df5bd0183ee091a65d51cd7d71b326b1e82cc0c` |
+| TII digest | `sha256:e7c1d647f5c24c329131bda319668c2e698977298e7f996d5d15521e41e0149d` |
+| Network | preprod |
+| Operation | `place_exact_in_order` |
+| Registration slug | `minswap_v2` |
+| Tools | `fluent_get_skill`, `fluent_inspect_address`, `minswap_v2_preprod_place_exact_in_order` |
+
+The result of every successful `minswap_v2_preprod_place_exact_in_order` call names the TII digest in `protocol.tii_digest`. If it differs from the one above, the registration serves another release, and this page does not describe it.
+
+## Before you start
+
+Connect your agent to Fluent as [the guide](/tx3/consuming/agents#connect) shows.
+
+- On the hosted service, turn on the protocol `open-tx3/minswap-v2`, version `0.1.1`, network `preprod`, on the protocols page of [fluent.tx3.land](https://fluent.tx3.land). The tool list then includes `minswap_v2_preprod_place_exact_in_order`.
+- On a local server, use Fluent `v0.2.2` with [the `minswap_v2` registration](https://github.com/tx3-lang/tx3-fluent/tree/v0.2.2/deploy/hosted/registrations/minswap_v2), and select it on preprod with a `[[selections]]` entry, `registration = "minswap_v2"` and `profile = "preprod"`. [Fluent's stdio guide](https://github.com/tx3-lang/tx3-fluent/blob/v0.2.2/docs/stdio.md) shows the configuration. The registration holds no `SKILL.md`: the Skill ships inside the registry artifact.
+
+The user needs a wallet set to preprod that can import and sign an unsigned transaction. The order is paid from one UTxO at the user's address, which must hold the order's total (the ADA offered, plus a 2 ADA batcher fee, plus a 2 ADA deposit) and 2 ADA more for the network fee and the change. Test ADA comes from the [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+
+## 1. The user's request
+
+> Swap 10 ADA for MIN on Minswap, on preprod.
+
+The user wants to pay a fixed amount of ADA and receive MIN, so `minswap_v2_preprod_place_exact_in_order` fits: it places an exact-in order in the ADA/MIN pool on preprod. It cannot sell MIN, trade another pair, cancel an order or set an expiry; if the user asks for one of those, say so and stop.
+
+## 2. Load the Skill
+
+Call `fluent_get_skill`:
+
+```json
+{ "protocol": "minswap_v2" }
+```
+
+The result names the protocol (`open-tx3/minswap-v2`, version `0.1.1`), the Skill revision, four dependencies and the Skill as Markdown. The dependencies are what Fluent cannot supply:
+
+- `wallet-address`: the user's own base address on preprod, with a key payment part and a key stake part.
+- `deployment-values`: the order validator's script hash, the maximum batcher fee and the order deposit.
+- `pool-state`: the current reserves of the ADA/MIN pool and its trading fee.
+- `swap-quote`: the expected MIN for the ADA offered, from the Minswap SDK.
+
+Read the Skill to the end before going on. Where the Skill and this page differ, the Skill wins.
+
+## 3. Ask for each missing input
+
+`minswap_v2_preprod_place_exact_in_order` takes six inputs, all required:
+
+| Input | Meaning | Where it comes from |
+| --- | --- | --- |
+| `trader` | The user's base address. It funds the order, signs, gets the change and receives the MIN. | Ask the user. |
+| `orderscript` | The user's order address: a base address whose payment part is the order validator's script hash and whose stake part is the user's stake key hash. | Build it from the script hash and `trader`. Never ask the user for it. |
+| `trader_pkh` | The payment key hash of `trader`, 56 hex digits. | Decode it from `trader`. |
+| `trader_stake_key` | The stake key hash of `trader`, 56 hex digits. | Decode it from `trader`. |
+| `swap_amount` | The ADA offered, in lovelace, without the batcher fee and the deposit. | Ask the user. |
+| `minimum_receive` | The least MIN the user accepts, in base units (1 MIN = 1,000,000 base units). | The quote reduced by the user's slippage tolerance, rounded down. |
+
+The deployment binds the pool, the batcher fee and the deposit; you do not pass them. The preprod Deployment section of [the protocol's README](https://github.com/open-tx3/minswap-protocols/tree/v0.1.1/minswap-v2) gives the order validator's script hash `da9525463841173ad1230b1d5a1b5d0a3116bbdeb4412327148a1b7a`, a maximum batcher fee of 2,000,000 lovelace and an order deposit of 2,000,000 lovelace. Take them from there, never from the user.
+
+The request gives the amount but not the address or the minimum. Ask for each missing one, and confirm the amount:
+
+- Address: "I can't see your wallet, so I need your address on this network to prepare the order. You can copy it from your wallet's receive screen; it starts with addr_test1."
+- Amount: "That is 10 ADA (10,000,000 lovelace) offered. The order also locks a 2 ADA batcher fee and a 2 ADA deposit, 14 ADA in all, and one UTxO at your address must hold 16 ADA. Is that right?"
+- Slippage: "The pool would pay about <expected> MIN for 10 ADA now. What slippage tolerance do you accept, as a percentage?"
+
+Then repeat the minimum in both units, for example "at least 892.879821 MIN (892,879,821 base units)". Never pick the amount, the tolerance or the address yourself.
+
+Check the address with `fluent_inspect_address`:
+
+```json
+{ "address": "<trader address>" }
+```
+
+It must report `network` `preprod_or_preview`; ask the user to confirm it is a preprod address. It must be a base address with a key payment part and a key stake part. If it is a stake address, an enterprise address, a pointer address or a script address, stop: this protocol cannot place the order.
+
+## 4. Prepare the transaction
+
+The inventory's public resolution of this release used the values below. They come from a public test wallet. Never use them, or any value on this page, for the user: their address, key hashes, order address, amount and minimum come from them and from the current pool.
+
+```json
+{
+  "trader": "addr_test1qr675vy500hs2pcft5fw52jwu6v5zaxxnjuqa7kngxd77stzkt5t2r5rth0z0unjeyxyd8y0tapapa7c8s3u7ckuj2uq2sg6vg",
+  "orderscript": "addr_test1zrdf2f2x8pq3wwk3yv936ksmt59rz94mm66yzge8zj9pk7nzkt5t2r5rth0z0unjeyxyd8y0tapapa7c8s3u7ckuj2uqwqj3ap",
+  "trader_pkh": "f5ea30947bef0507095d12ea2a4ee6994174c69cb80efad3419bef41",
+  "trader_stake_key": "62b2e8b50e835dde27f272c90c469c8f5f43d0f7d83c23cf62dc92b8",
+  "swap_amount": 10000000,
+  "minimum_receive": 892879821
+}
+```
+
+## 5. Read the result
+
+The public resolution of these inputs on 2026-12-13 at 15:37:03 UTC, on the public preprod TRP endpoint, returned transaction `b7efe253908168a138fa61c45b3c1fb2a312d72238a40fe4ba89a843a96197b5`. Its decoded effects are recorded in [the inventory's resolution record](https://github.com/tx3-lang/e2e/blob/2f7f2243afa6c1b36ec02ce693ae01745df4a548/inventory/evidence/minswap-v2/20261213T153703Z-resolution.json). Fluent's tool returned the same transaction for the same inputs on 2026-12-14 ([the tools record](https://github.com/tx3-lang/e2e/blob/2f7f2243afa6c1b36ec02ce693ae01745df4a548/inventory/tools-and-skills/evidence/minswap-v2/20261214T095719Z-tools.json)). Its result looks like this, with placeholders for the registration revision and the CBOR:
+
+```json
+{
+  "status": "prepared_unsigned",
+  "signed": false,
+  "submitted": false,
+  "network": "preprod",
+  "transaction": "place_exact_in_order",
+  "protocol": {
+    "scope": "open-tx3",
+    "name": "minswap-v2",
+    "version": "0.1.1",
+    "registration_slug": "minswap_v2",
+    "profile": "preprod",
+    "registration_revision": "<registration revision>",
+    "tii_digest": "sha256:e7c1d647f5c24c329131bda319668c2e698977298e7f996d5d15521e41e0149d"
+  },
+  "tx_hash": "b7efe253908168a138fa61c45b3c1fb2a312d72238a40fe4ba89a843a96197b5",
+  "unsigned_tx_cbor_hex": "<unsigned transaction CBOR>",
+  "summary": {
+    "inputs": [
+      { "ref": "ea360baeb3a2458304e09ecd641d21061a22b70b8e6c1748422f8db02a6d2a3c#1" }
+    ],
+    "outputs": [
+      {
+        "address": "addr_test1zrdf2f2x8pq3wwk3yv936ksmt59rz94mm66yzge8zj9pk7nzkt5t2r5rth0z0unjeyxyd8y0tapapa7c8s3u7ckuj2uqwqj3ap",
+        "lovelace": 14000000,
+        "assets": []
+      },
+      {
+        "address": "addr_test1qr675vy500hs2pcft5fw52jwu6v5zaxxnjuqa7kngxd77stzkt5t2r5rth0z0unjeyxyd8y0tapapa7c8s3u7ckuj2uq2sg6vg",
+        "lovelace": 9831361838,
+        "assets": []
+      }
+    ],
+    "fee_lovelace": 1676985,
+    "mint": [],
+    "validity": {},
+    "required_signers": []
+  },
+  "next_steps": "<what the user does next>"
+}
+```
+
+The fee, the change and the input depend on the UTxOs at the user's address, so yours will differ. The expected effects, as the resolution record decoded them, are:
+
+- Input: one UTxO from the trader's address, chosen by the resolver.
+- The order output, at the order address, whose payment part is the script hash `da9525463841173ad1230b1d5a1b5d0a3116bbdeb4412327148a1b7a` and whose stake part is the trader's stake key hash. It holds 14,000,000 lovelace, the 10,000,000 offered plus the 2,000,000 batcher fee plus the 2,000,000 deposit, and no other asset.
+- The order datum: the trader's payment key hash `f5ea30947bef0507095d12ea2a4ee6994174c69cb80efad3419bef41` as canceller; the trader's payment and stake key hashes as success and refund receiver, with no receiver datum; the ADA/MIN pool (LP policy `d6aae2059baee188f74917493cf7637e679cd219bdfbbf4dcbeb1d0b`, LP asset name `6c3ea488e6ff940bb6fb1b18fd605b5931d9fefde6440117015ba484cf321200`); an exact-in step from ADA to MIN of 10,000,000 lovelace for at least 892,879,821 MIN base units, not killable; a maximum batcher fee of 2,000,000 lovelace; and no expiry.
+- A change output to the trader's address.
+- The fee, here 1,676,985 lovelace (about 1.68 ADA).
+- Nothing minted or burned, no reference inputs, no required signers and no validity bounds.
+
+Fluent's summary shows the outputs, the fee and the rest, but not the order datum. Tell the user the datum values as the arguments you passed, not as proven. Then check what the summary does show:
+
+- The order output holds exactly the ADA offered plus the batcher fee plus the deposit, and no other asset.
+- The order address's payment part is a script credential with the script hash above, and its stake part equals the stake part of the address the user gave. Decode it with `fluent_inspect_address`.
+- The change output holds at least about 1 ADA, plus about 0.35 ADA for each distinct token it carries. Below that, the network rejects the transaction: follow the Skill's remedies.
+
+If anything differs, tell the user and do not offer the transaction. Otherwise tell them, for example:
+
+> I prepared an unsigned preprod transaction that places a Minswap V2 order: it locks 14 ADA (10 ADA offered, a 2 ADA batcher fee and a 2 ADA deposit) at your order address, asking for at least 892.879821 MIN. Your address pays a network fee of about 1.68 ADA and gets the rest back as change. The MIN arrives only when a batcher fills the order, and only if the pool can pay that minimum. Nothing has been signed or sent yet.
+
+If the call fails with `insufficient_funds`, no single UTxO at the address covers the order's total plus the fee. Use the Skill's wording: ask how much ADA the wallet can spend, and suggest one payment of the funding amount to the same address.
+
+## 6. Wallet review
+
+Give the user `unsigned_tx_cbor_hex` and ask them to:
+
+1. Open their wallet and check it is set to preprod.
+2. Import the unsigned transaction.
+3. Check that the ADA leaving the wallet is the order's total plus the fee, and that the fee is acceptable. If the wallet shows the order datum, check the minimum MIN there.
+4. Sign and submit in the wallet.
+
+Until they do, no ADA moves and no order exists. An order that does not fill stays open, holding the ADA, until the user cancels it in the Minswap app.
